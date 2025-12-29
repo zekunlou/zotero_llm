@@ -25,7 +25,7 @@ classifiers = [
 
 dependencies = [
     "pyzotero>=1.5.0",
-    "google-generativeai>=0.3.0",
+    "google-genai>=0.1.0",
     "pymupdf>=1.23.0",
     "pillow>=10.0.0",
     "python-dotenv>=1.0.0",

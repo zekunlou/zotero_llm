@@ -376,9 +376,349 @@ def list_papers(ctx: CLIContext, collection: Optional[str], limit: int) -> None:
         console.print("Please check your credentials and network connection.")
         sys.exit(1)
     except Exception as e:
-        console.print(f"[red]Error: {e}[/red]")
-        logger.exception("Unexpected error listing papers")
         sys.exit(1)
+
+
+@cli.command()
+@click.argument("query", type=str)
+@click.option(
+    "--limit",
+    type=int,
+    default=10,
+    help="Maximum number of results (default: 10)",
+)
+@pass_context
+def search(ctx: CLIContext, query: str, limit: int) -> None:
+    """
+    Search for papers by title or DOI in your Zotero library.
+
+    QUERY is the search term (title keywords or DOI).
+
+    Examples:
+
+        zotero-llm search "machine learning"
+
+        zotero-llm search "10.1038/nature12345"
+
+        zotero-llm search "neural networks" --limit 20
+    """
+    console = ctx.console
+
+    try:
+        settings = get_settings()
+    except ValidationError:
+        console.print(
+            "[red]Error: Configuration not found or invalid.[/red]\n"
+            "Please run 'zotero-llm setup' first."
+        )
+        sys.exit(1)
+
+    try:
+        # Initialize Zotero client
+        if not ctx.plain:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                console=console,
+            ) as progress:
+                progress.add_task("Connecting to Zotero...", total=None)
+                zotero_client = ZoteroClient(settings)
+        else:
+            console.print("Connecting to Zotero...")
+            zotero_client = ZoteroClient(settings)
+
+        # Search papers
+        if not ctx.plain:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                console=console,
+            ) as progress:
+                progress.add_task(f"Searching for '{query}'...", total=None)
+                papers = zotero_client.search_papers(query, limit=limit)
+        else:
+            console.print(f"Searching for '{query}'...")
+            papers = zotero_client.search_papers(query, limit=limit)
+
+        if not papers:
+            console.print(f"\n[yellow]No papers found matching '{query}'.[/yellow]")
+            return
+
+        if ctx.plain:
+            # Plain text output
+            console.print(f"\nFound {len(papers)} papers matching '{query}':\n")
+            for paper in papers:
+                authors_str = ", ".join([a.name for a in paper.metadata.authors[:3]])
+                if len(paper.metadata.authors) > 3:
+                    authors_str += " et al."
+
+                year_str = str(paper.metadata.year) if paper.metadata.year else "N/A"
+                pdf_str = "Yes" if paper.has_attachment else "No"
+                doi_str = paper.metadata.doi if paper.metadata.doi else "N/A"
+
+                console.print(f"Key: {paper.key}")
+                console.print(f"Title: {paper.metadata.title}")
+                console.print(f"Authors: {authors_str}")
+                console.print(f"Year: {year_str}")
+                console.print(f"DOI: {doi_str}")
+                console.print(f"Has PDF: {pdf_str}")
+                console.print("-" * 80)
+
+        else:
+            # Rich table output
+            table = Table(title=f"Search Results for '{query}' (showing {len(papers)} of {limit} max)")
+            table.add_column("Key", style="cyan", no_wrap=True)
+            table.add_column("Title", style="bold", max_width=40)
+            table.add_column("Authors", max_width=25)
+            table.add_column("Year", justify="center")
+            table.add_column("DOI", max_width=20)
+            table.add_column("PDF", justify="center")
+
+            for paper in papers:
+                # Format authors
+                authors_str = ", ".join([a.name for a in paper.metadata.authors[:2]])
+                if len(paper.metadata.authors) > 2:
+                    authors_str += " et al."
+
+                # Format year
+                year_str = str(paper.metadata.year) if paper.metadata.year else "N/A"
+
+                # DOI
+                doi_str = paper.metadata.doi if paper.metadata.doi else "N/A"
+
+                # PDF indicator
+                pdf_indicator = "[green]Yes[/green]" if paper.has_attachment else "[red]No[/red]"
+
+                table.add_row(
+                    paper.key,
+                    paper.metadata.title,
+                    authors_str,
+                    year_str,
+                    doi_str,
+                    pdf_indicator,
+                )
+
+            console.print("\n")
+            console.print(table)
+
+    except ZoteroAPIError as e:
+        console.print(f"[red]Zotero API Error: {e}[/red]")
+        console.print("Please check your credentials and network connection.")
+        sys.exit(1)
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        logger.exception("Unexpected error during search")
+        sys.exit(1)
+
+
+@cli.command()
+@click.argument("paper_key", type=str)
+@pass_context
+def check_paper(ctx: CLIContext, paper_key: str) -> None:
+    """
+    Display comprehensive paper information without LLM analysis.
+
+    Shows metadata, PDF status, extracted text statistics, and image count.
+
+    PAPER_KEY is the Zotero item key of the paper to check.
+
+    Examples:
+
+        zotero-llm check-paper ABC123
+
+        zotero-llm check-paper XYZ789 --plain
+    """
+    console = ctx.console
+
+    try:
+        settings = get_settings()
+    except ValidationError:
+        console.print(
+            "[red]Error: Configuration not found or invalid.[/red]\n"
+            "Please run 'zotero-llm setup' first."
+        )
+        sys.exit(1)
+
+    try:
+        # Initialize Zotero client
+        zotero_client = ZoteroClient(settings)
+
+        # Get paper metadata
+        if not ctx.plain:
+            console.print(f"\n[bold]Checking paper {paper_key}[/bold]\n")
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                console=console,
+            ) as progress:
+                progress.add_task("Fetching paper metadata...", total=None)
+                paper = zotero_client.get_paper_by_id(paper_key)
+        else:
+            console.print(f"Checking paper {paper_key}")
+            console.print("Fetching paper metadata...")
+            paper = zotero_client.get_paper_by_id(paper_key)
+
+        # Display metadata
+        if ctx.plain:
+            console.print("\n" + "=" * 80)
+            console.print("PAPER INFORMATION")
+            console.print("=" * 80)
+            console.print(f"\nKey: {paper.key}")
+            console.print(f"Title: {paper.metadata.title}")
+            console.print(f"Authors: {', '.join([a.name for a in paper.metadata.authors])}")
+            console.print(f"Year: {paper.metadata.year or 'N/A'}")
+            console.print(f"Journal: {paper.metadata.journal or 'N/A'}")
+            console.print(f"DOI: {paper.metadata.doi or 'N/A'}")
+            console.print(f"Item Type: {paper.metadata.item_type or 'N/A'}")
+            if paper.metadata.abstract:
+                console.print(f"\nAbstract:\n{paper.metadata.abstract}")
+            if paper.metadata.tags:
+                console.print(f"\nTags: {', '.join(paper.metadata.tags)}")
+        else:
+            # Create rich panel with metadata
+            metadata_text = f"""[bold cyan]Title:[/bold cyan] {paper.metadata.title}
+
+[bold cyan]Authors:[/bold cyan] {', '.join([a.name for a in paper.metadata.authors])}
+
+[bold cyan]Year:[/bold cyan] {paper.metadata.year or 'N/A'}
+[bold cyan]Journal:[/bold cyan] {paper.metadata.journal or 'N/A'}
+[bold cyan]DOI:[/bold cyan] {paper.metadata.doi or 'N/A'}
+[bold cyan]Item Type:[/bold cyan] {paper.metadata.item_type or 'N/A'}"""
+
+            if paper.metadata.abstract:
+                metadata_text += f"\n\n[bold cyan]Abstract:[/bold cyan]\n{paper.metadata.abstract}"
+
+            if paper.metadata.tags:
+                metadata_text += f"\n\n[bold cyan]Tags:[/bold cyan] {', '.join(paper.metadata.tags)}"
+
+            console.print(Panel(
+                metadata_text,
+                title=f"[bold]Paper Information: {paper.key}[/bold]",
+                border_style="cyan",
+                padding=(1, 2),
+            ))
+
+        # Check PDF and extract information
+        if not paper.has_attachment:
+            console.print("\n[yellow]No PDF attachment found.[/yellow]")
+            return
+
+        # Download PDF
+        download_dir = settings.output_dir / "pdfs"
+        if not ctx.plain:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                console=console,
+            ) as progress:
+                progress.add_task("Downloading PDF...", total=None)
+                pdf_path = zotero_client.get_attachment(paper_key, download_dir)
+        else:
+            console.print("\nDownloading PDF...")
+            pdf_path = zotero_client.get_attachment(paper_key, download_dir)
+
+        if not pdf_path:
+            console.print("[red]Failed to download PDF.[/red]")
+            return
+
+        # Extract text and images
+        if not ctx.plain:
+            with Progress(
+                SpinnerColumn(),
+                TextColumn("[progress.description]{task.description}"),
+                console=console,
+            ) as progress:
+                progress.add_task("Extracting content from PDF...", total=None)
+                with PDFProcessor(pdf_path) as processor:
+                    text = processor.extract_text()
+                    num_pages = processor.get_page_count()
+                    # Try to count images
+                    try:
+                        images = processor.extract_images()
+                        num_images = len(images)
+                    except:
+                        num_images = 0
+        else:
+            console.print("Extracting content from PDF...")
+            with PDFProcessor(pdf_path) as processor:
+                text = processor.extract_text()
+                num_pages = processor.get_page_count()
+                try:
+                    images = processor.extract_images()
+                    num_images = len(images)
+                except:
+                    num_images = 0
+
+        # Calculate statistics
+        char_count = len(text)
+        word_count = len(text.split())
+        line_count = len(text.splitlines())
+
+        # Display PDF information
+        if ctx.plain:
+            console.print("\n" + "-" * 80)
+            console.print("PDF CONTENT SUMMARY")
+            console.print("-" * 80)
+            console.print(f"PDF Path: {pdf_path}")
+            console.print(f"Pages: {num_pages}")
+            console.print(f"Characters: {char_count:,}")
+            console.print(f"Words: {word_count:,}")
+            console.print(f"Lines: {line_count:,}")
+            console.print(f"Images: {num_images}")
+            console.print("\nText Preview (first 500 characters):")
+            console.print("-" * 80)
+            console.print(text[:500].strip())
+            if char_count > 500:
+                console.print("\n[... truncated ...]")
+            console.print("\n" + "=" * 80)
+        else:
+            # Create statistics table
+            stats_table = Table(show_header=False, box=None)
+            stats_table.add_column("Metric", style="cyan bold")
+            stats_table.add_column("Value", style="white")
+
+            stats_table.add_row("PDF Path", str(pdf_path))
+            stats_table.add_row("Pages", str(num_pages))
+            stats_table.add_row("Characters", f"{char_count:,}")
+            stats_table.add_row("Words", f"{word_count:,}")
+            stats_table.add_row("Lines", f"{line_count:,}")
+            stats_table.add_row("Images", str(num_images))
+
+            console.print("\n")
+            console.print(Panel(
+                stats_table,
+                title="[bold]PDF Content Summary[/bold]",
+                border_style="green",
+                padding=(1, 2),
+            ))
+
+            # Show text preview
+            preview = text[:500].strip()
+            if char_count > 500:
+                preview += "\n\n[dim][... truncated ...][/dim]"
+
+            console.print(Panel(
+                preview,
+                title="[bold]Text Preview[/bold]",
+                border_style="yellow",
+                padding=(1, 2),
+            ))
+
+        console.print("\n[bold green]Paper check complete![/bold green]\n")
+
+    except ZoteroAPIError as e:
+        console.print(f"[red]Zotero API Error: {e}[/red]")
+        console.print("Please check your credentials and network connection.")
+        sys.exit(1)
+    except PDFProcessingError as e:
+        console.print(f"[red]PDF Processing Error: {e}[/red]")
+        sys.exit(1)
+    except Exception as e:
+        console.print(f"[red]Error: {e}[/red]")
+        logger.exception("Unexpected error during paper check")
+        sys.exit(1)
+
+
 
 
 @cli.command()

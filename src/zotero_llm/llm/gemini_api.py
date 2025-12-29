@@ -1,10 +1,10 @@
-"""Gemini API provider implementation."""
+"""Gemini API provider implementation using google.genai SDK."""
 
-from typing import List, Optional
+from typing import List, Optional, Dict, Any
 
 try:
-    import google.generativeai as genai
-    from google.generativeai.types import GenerateContentResponse
+    from google import genai
+    from google.genai import types
     GEMINI_AVAILABLE = True
 except ImportError:
     GEMINI_AVAILABLE = False
@@ -17,7 +17,7 @@ class GeminiAPIProvider(BaseLLMProvider):
     """
     LLM provider using the Google Gemini API.
 
-    Uses the google.generativeai SDK to interact with Gemini models
+    Uses the google.genai SDK to interact with Gemini models
     for text and multimodal analysis.
     """
 
@@ -40,8 +40,8 @@ class GeminiAPIProvider(BaseLLMProvider):
         """
         if not GEMINI_AVAILABLE:
             raise ConfigurationError(
-                "google-generativeai package is not installed. "
-                "Install it with: pip install google-generativeai"
+                "google-genai package is not installed. "
+                "Install it with: pip install google-genai"
             )
 
         if not api_key:
@@ -49,15 +49,56 @@ class GeminiAPIProvider(BaseLLMProvider):
                 "Google API key is required for Gemini API provider"
             )
 
-        genai.configure(api_key=api_key)
+        self.client = genai.Client(api_key=api_key)
         self.model_name = model_name
-        self.model = genai.GenerativeModel(model_name)
-        self.generation_config = kwargs.get("generation_config", None)
+        
+        # Store configuration options for later use
+        self.generation_config_dict = kwargs.get("generation_config", {})
         self.safety_settings = kwargs.get("safety_settings", None)
+
+    def _build_config(self) -> Optional[types.GenerateContentConfig]:
+        """
+        Build GenerateContentConfig from stored settings.
+
+        Returns:
+            GenerateContentConfig object or None if no config
+        """
+        if not self.generation_config_dict and not self.safety_settings:
+            return None
+
+        config_kwargs: Dict[str, Any] = {}
+        
+        # Map old generation_config fields to new config
+        if self.generation_config_dict:
+            if isinstance(self.generation_config_dict, dict):
+                # Direct mapping of common fields
+                field_mapping = {
+                    'max_output_tokens': 'max_output_tokens',
+                    'temperature': 'temperature',
+                    'top_p': 'top_p',
+                    'top_k': 'top_k',
+                    'stop_sequences': 'stop_sequences',
+                    'response_mime_type': 'response_mime_type',
+                }
+                
+                for old_key, new_key in field_mapping.items():
+                    if old_key in self.generation_config_dict:
+                        config_kwargs[new_key] = self.generation_config_dict[old_key]
+            else:
+                # If it's already a config object, extract its dict
+                config_kwargs = self.generation_config_dict.__dict__.copy()
+        
+        # Add safety settings if provided
+        if self.safety_settings:
+            config_kwargs['safety_settings'] = self.safety_settings
+
+        if config_kwargs:
+            return types.GenerateContentConfig(**config_kwargs)
+        return None
 
     def _create_response(
         self,
-        gemini_response: 'GenerateContentResponse'
+        gemini_response: Any
     ) -> LLMResponse:
         """
         Convert Gemini API response to LLMResponse.
@@ -72,7 +113,8 @@ class GeminiAPIProvider(BaseLLMProvider):
             LLMProviderError: If the response format is invalid
         """
         try:
-            content = gemini_response.text
+            # Extract text content
+            content = gemini_response.text if hasattr(gemini_response, 'text') else str(gemini_response)
 
             # Extract usage metadata
             usage = {}
@@ -118,10 +160,10 @@ class GeminiAPIProvider(BaseLLMProvider):
         try:
             full_prompt = f"{prompt}\n\nText to analyze:\n{text}"
 
-            response = self.model.generate_content(
-                full_prompt,
-                generation_config=self.generation_config,
-                safety_settings=self.safety_settings
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=full_prompt,
+                config=self._build_config()
             )
 
             return self._create_response(response)
@@ -146,7 +188,7 @@ class GeminiAPIProvider(BaseLLMProvider):
             LLMProviderError: If the analysis fails
         """
         try:
-            # Gemini API accepts images as PIL Image objects or as bytes
+            # Convert bytes to PIL Image objects
             from PIL import Image
             import io
 
@@ -158,10 +200,10 @@ class GeminiAPIProvider(BaseLLMProvider):
             content = [prompt]
             content.extend(pil_images)
 
-            response = self.model.generate_content(
-                content,
-                generation_config=self.generation_config,
-                safety_settings=self.safety_settings
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=content,
+                config=self._build_config()
             )
 
             return self._create_response(response)
@@ -206,10 +248,10 @@ class GeminiAPIProvider(BaseLLMProvider):
             content = [full_prompt]
             content.extend(pil_images)
 
-            response = self.model.generate_content(
-                content,
-                generation_config=self.generation_config,
-                safety_settings=self.safety_settings
+            response = self.client.models.generate_content(
+                model=self.model_name,
+                contents=content,
+                config=self._build_config()
             )
 
             return self._create_response(response)
