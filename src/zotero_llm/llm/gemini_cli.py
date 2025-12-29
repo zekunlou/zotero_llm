@@ -41,10 +41,7 @@ class GeminiCLIProvider(CLIProvider):
         full_prompt = f"{prompt}\n\nText to analyze:\n{text}"
         return [
             self.cli_path,
-            "-p",
-            full_prompt,
-            "--output-format",
-            "json"
+            full_prompt
         ]
 
     def _build_image_command(

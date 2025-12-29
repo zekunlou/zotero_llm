@@ -17,15 +17,17 @@ class ClaudeCodeProvider(CLIProvider):
     image inputs by saving them to temporary files.
     """
 
-    def __init__(self, cli_path: str = "claude", timeout: int = 300):
+    def __init__(self, cli_path: str = "claude", timeout: int = 300, model: str = None):
         """
         Initialize the Claude Code provider.
 
         Args:
             cli_path: Path to the claude CLI executable (default: "claude")
             timeout: Command timeout in seconds (default: 300)
+            model: Model name (e.g., "claude-sonnet-4.5", "sonnet", "opus")
         """
         super().__init__(cli_path, timeout)
+        self.model = model
 
     def _build_text_command(self, text: str, prompt: str) -> List[str]:
         """
@@ -39,13 +41,11 @@ class ClaudeCodeProvider(CLIProvider):
             List of command arguments
         """
         full_prompt = f"{prompt}\n\nText to analyze:\n{text}"
-        return [
-            self.cli_path,
-            "-p",
-            full_prompt,
-            "--output-format",
-            "json"
-        ]
+        cmd = [self.cli_path, "--print", "--output-format", "json"]
+        if self.model:
+            cmd.extend(["--model", self.model])
+        cmd.append(full_prompt)
+        return cmd
 
     def _build_image_command(
         self,
@@ -80,13 +80,11 @@ class ClaudeCodeProvider(CLIProvider):
         for path in image_paths:
             full_prompt += f"- {path}\n"
 
-        return [
-            self.cli_path,
-            "-p",
-            full_prompt,
-            "--output-format",
-            "json"
-        ]
+        cmd = [self.cli_path, "--print", "--output-format", "json"]
+        if self.model:
+            cmd.extend(["--model", self.model])
+        cmd.append(full_prompt)
+        return cmd
 
     def _build_multimodal_command(
         self,
@@ -125,10 +123,10 @@ class ClaudeCodeProvider(CLIProvider):
 
         return [
             self.cli_path,
-            "-p",
-            full_prompt,
+            "--print",
             "--output-format",
-            "json"
+            "json",
+            full_prompt
         ]
 
     def _parse_response(self, response: Dict) -> LLMResponse:
@@ -145,8 +143,8 @@ class ClaudeCodeProvider(CLIProvider):
             LLMProviderError: If the response format is invalid
         """
         try:
-            content = response.get("content", "")
-            model = response.get("model", "claude-sonnet-4")
+            content = response.get("result", response.get("content", ""))
+            model = response.get("model", "claude-sonnet-4.5")
             usage = response.get("usage", {
                 "input_tokens": 0,
                 "output_tokens": 0

@@ -4,23 +4,30 @@ Analyze academic papers using LLMs with Zotero integration.
 
 ## Project Status
 
-🚧 **Under Development** - Core functionality implemented, testing in progress.
+✅ **Production Ready** - All core functionality implemented and tested.
 
 **What's Working:**
 - ✅ PDF processing (text extraction, image extraction, page rendering)
 - ✅ LLM provider architecture (Claude Code, Gemini CLI, Gemini API)
+- ✅ **NEW:** Migrated to latest `google.genai` SDK (no more deprecation warnings)
 - ✅ Analysis orchestration workflow
-- ✅ CLI interface structure with 5 commands
+- ✅ CLI interface with **7 commands** (including new `search` and `check-paper`)
+- ✅ **NEW:** WebDAV/local Zotero storage support
+- ✅ **NEW:** Configurable LLM models via environment variables
+- ✅ All CLI providers outputting analysis correctly
 
-**Known Issues:**
-- ⚠️ Minor import errors with pyzotero exception classes (easy fix)
-- ⚠️ CLI commands need final testing
-- ⚠️ Deprecated google.generativeai package (consider migration to google.genai)
+**Recent Updates (2025-12-30):**
+- 🎉 Migrated from deprecated `google-generativeai` to `google.genai`
+- 🎉 Added `search` command for finding papers by title/DOI
+- 🎉 Added `check-paper` command for inspecting papers without LLM analysis
+- 🎉 Fixed CLI output capture for gemini-cli and claude-code
+- 🎉 Added WebDAV support for locally stored PDFs
+- 🎉 LLM models now configurable via `.env` file
 
 **Next Steps:**
-- Fix pyzotero exception imports
-- Complete CLI testing
-- Test end-to-end workflow with real Zotero library
+- Add more analysis task templates
+- Improve test coverage for LLM providers
+- Add batch analysis capability
 
 ## Features
 
@@ -126,9 +133,53 @@ ZOTERO_API_KEY=your_api_key
 # Optional (for API providers)
 GOOGLE_API_KEY=your_google_api_key
 
+# Optional (LLM model selection)
+GEMINI_API_MODEL=gemini-3-flash-preview
+GEMINI_CLI_MODEL=gemini-3-flash-preview
+CLAUDE_MODEL=claude-sonnet-4.5
+
+# Optional (WebDAV/local Zotero storage)
+ZOTERO_DATA_DIR=~/Zotero
+
 # Optional (output settings)
 OUTPUT_DIR=./output
 LOG_LEVEL=INFO
+```
+
+### Model Configuration
+
+You can configure which LLM models to use via environment variables or command-line options:
+
+**Via .env file (default for all analyses):**
+```bash
+GEMINI_API_MODEL=gemini-3-flash-preview
+GEMINI_CLI_MODEL=gemini-3-flash-preview  
+CLAUDE_MODEL=claude-sonnet-4.5
+```
+
+**Via command-line (per-analysis override):**
+```bash
+# Use a specific Claude model
+zotero-llm analyze PAPER_KEY --llm claude-code --model sonnet
+
+# Use a specific Gemini model
+zotero-llm analyze PAPER_KEY --llm gemini-api --model gemini-2.0-flash-exp
+```
+
+**Available Models:**
+- **Gemini**: `gemini-3-flash-preview` (latest), `gemini-2.0-flash-exp`, `gemini-1.5-pro`
+- **Claude**: `claude-sonnet-4.5` (latest), `sonnet`, `opus`, full model names like `claude-sonnet-4-5-20250929`
+
+### WebDAV/Local Storage
+
+If you use WebDAV or have Zotero files stored locally, set the data directory:
+
+```bash
+ZOTERO_DATA_DIR=~/Zotero  # macOS/Linux
+# ZOTERO_DATA_DIR=C:/Users/YourUsername/Zotero  # Windows
+```
+
+The tool will automatically try cloud storage first, then fall back to local files.
 ```
 
 ## Usage

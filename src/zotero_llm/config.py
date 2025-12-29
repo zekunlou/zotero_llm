@@ -56,6 +56,27 @@ class Settings(BaseSettings):
         default="INFO",
         description="Logging level (DEBUG, INFO, WARNING, ERROR)"
     )
+    
+    # Zotero Data Directory (Optional - for WebDAV/local file access)
+    zotero_data_dir: Optional[Path] = Field(
+        default=None,
+        description="Path to Zotero data directory (e.g., ~/Zotero) for local file access"
+    )
+    
+    # LLM Model Configuration (Optional)
+    gemini_api_model: str = Field(
+        default="gemini-3-flash-preview",
+        description="Gemini API model name"
+    )
+    gemini_cli_model: str = Field(
+        default="gemini-3-flash-preview",
+        description="Gemini CLI model name"
+    )
+    claude_model: str = Field(
+        default="claude-sonnet-4.5",
+        description="Claude model name"
+    )
+
 
     # Output Mode
     plain_output: bool = Field(

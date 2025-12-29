@@ -145,6 +145,8 @@ class ZoteroClient:
     def get_attachment(self, item_key: str, download_dir: Path) -> Optional[Path]:
         """
         Download PDF attachment for a paper.
+        
+        Supports both cloud storage and local WebDAV/linked files.
 
         Args:
             item_key: Zotero item key
@@ -174,26 +176,63 @@ class ZoteroClient:
                 logger.info(f"No PDF attachment found for item {item_key}")
                 return None
 
-            # Create download directory if it doesn't exist
-            download_dir.mkdir(parents=True, exist_ok=True)
-
-            # Download the file
             attachment_key = pdf_attachment["key"]
-            logger.info(f"Downloading PDF attachment {attachment_key}")
-
-            # The file method downloads to the specified directory
-            self.zot.file(attachment_key, destination=str(download_dir))
-
-            # Determine the filename
             filename = pdf_attachment.get("data", {}).get("filename", f"{attachment_key}.pdf")
-            file_path = download_dir / filename
+            
+            # Try to download from Zotero cloud storage first
+            try:
+                # Create download directory if it doesn't exist
+                download_dir.mkdir(parents=True, exist_ok=True)
+                
+                logger.info(f"Downloading PDF attachment {attachment_key} from Zotero cloud")
+                
+                # The file method downloads to the specified directory
+                self.zot.file(attachment_key, destination=str(download_dir))
+                
+                file_path = download_dir / filename
 
-            if file_path.exists():
-                logger.info(f"Successfully downloaded PDF to {file_path}")
-                return file_path
+                if file_path.exists():
+                    logger.info(f"Successfully downloaded PDF to {file_path}")
+                    return file_path
+                else:
+                    logger.warning(f"PDF download completed but file not found at {file_path}")
+                    # Fall through to try local storage
+                    
+            except (ResourceNotFoundError, HTTPError) as e:
+                logger.info(f"Cloud download failed: {e}. Trying local storage...")
+                # Fall through to try local storage
+            
+            # Try local Zotero storage (for WebDAV or linked files)
+            if self.settings.zotero_data_dir:
+                # Expand ~ to home directory
+                data_dir = self.settings.zotero_data_dir.expanduser()
+                local_storage_path = data_dir / "storage" / attachment_key
+                logger.info(f"Checking local storage: {local_storage_path}")
+                
+                if local_storage_path.exists() and local_storage_path.is_dir():
+                    # Find PDF file in the attachment directory
+                    pdf_files = list(local_storage_path.glob("*.pdf"))
+                    if pdf_files:
+                        local_pdf = pdf_files[0]
+                        logger.info(f"Found local PDF: {local_pdf}")
+                        
+                        # Copy to download directory for consistency
+                        download_dir.mkdir(parents=True, exist_ok=True)
+                        dest_path = download_dir / filename
+                        
+                        import shutil
+                        shutil.copy2(local_pdf, dest_path)
+                        logger.info(f"Copied local PDF to {dest_path}")
+                        return dest_path
+                    else:
+                        logger.warning(f"No PDF files found in {local_storage_path}")
+                else:
+                    logger.warning(f"Local storage path not found: {local_storage_path}")
             else:
-                logger.warning(f"PDF download completed but file not found at {file_path}")
-                return None
+                logger.info("Zotero data directory not configured. Set ZOTERO_DATA_DIR to enable local file access.")
+            
+            logger.warning(f"Could not download or find local PDF for item {item_key}")
+            return None
 
         except ResourceNotFoundError as e:
             logger.error(f"Item {item_key} not found")

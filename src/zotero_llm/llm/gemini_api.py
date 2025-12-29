@@ -24,7 +24,7 @@ class GeminiAPIProvider(BaseLLMProvider):
     def __init__(
         self,
         api_key: str,
-        model_name: str = "gemini-1.5-pro",
+        model_name: str = "gemini-3-flash-preview",
         **kwargs
     ):
         """
@@ -32,7 +32,7 @@ class GeminiAPIProvider(BaseLLMProvider):
 
         Args:
             api_key: Google API key for Gemini
-            model_name: Name of the Gemini model to use (default: "gemini-1.5-pro")
+            model_name: Name of the Gemini model to use (default: "gemini-3-flash-preview)
             **kwargs: Additional configuration options
 
         Raises:

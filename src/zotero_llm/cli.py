@@ -631,7 +631,8 @@ def check_paper(ctx: CLIContext, paper_key: str) -> None:
                 progress.add_task("Extracting content from PDF...", total=None)
                 with PDFProcessor(pdf_path) as processor:
                     text = processor.extract_text()
-                    num_pages = processor.get_page_count()
+                    metadata = processor.get_metadata()
+                    num_pages = metadata.get('page_count', 0)
                     # Try to count images
                     try:
                         images = processor.extract_images()
@@ -642,7 +643,8 @@ def check_paper(ctx: CLIContext, paper_key: str) -> None:
             console.print("Extracting content from PDF...")
             with PDFProcessor(pdf_path) as processor:
                 text = processor.extract_text()
-                num_pages = processor.get_page_count()
+                metadata = processor.get_metadata()
+                num_pages = metadata.get('page_count', 0)
                 try:
                     images = processor.extract_images()
                     num_images = len(images)
@@ -857,7 +859,11 @@ def analyze(
             sys.exit(1)
 
         console.print(f"Extracted {len(text)} characters from PDF\n")
-
+        
+        # Clean text to remove null bytes that cause subprocess errors
+        text = text.replace('\x00', '')  # Remove null bytes
+        text = ''.join(char for char in text if char.isprintable() or char in '\n\t\r ')
+        
         # Initialize LLM provider
         try:
             llm_provider = LLMFactory.create(llm, settings)

@@ -142,7 +142,7 @@ class LLMFactory:
                 "Please set the GOOGLE_API_KEY environment variable."
             )
 
-        return GeminiAPIProvider(api_key=api_key)
+        return GeminiAPIProvider(api_key=api_key, model_name=settings.gemini_api_model)
 
     @staticmethod
     def list_available_providers(settings: Settings) -> dict[str, bool]:

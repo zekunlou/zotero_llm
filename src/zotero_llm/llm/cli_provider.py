@@ -69,11 +69,14 @@ class CLIProvider(BaseLLMProvider):
             try:
                 response = json.loads(result.stdout)
                 return response
-            except json.JSONDecodeError as e:
-                raise LLMProviderError(
-                    f"Failed to parse JSON response: {e}\n"
-                    f"Output: {result.stdout[:500]}"
-                )
+            except json.JSONDecodeError:
+                # If JSON parsing fails, assume plain text output
+                # Return a simple dict with the content
+                return {
+                    "content": result.stdout.strip(),
+                    "model": "unknown",
+                    "usage": {}
+                }
 
         except FileNotFoundError as e:
             raise CLINotFoundError(
