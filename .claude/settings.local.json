@@ -1,0 +1,15 @@
+{
+  "permissions": {
+    "allow": [
+      "WebSearch",
+      "Bash(conda run:*)",
+      "Bash(zsh -c \"source ~/.zshrc; conda run -n dev_zotero_llm pip install -e ''.[dev]''\")",
+      "Bash(zsh -c \"source ~/.zshrc; conda run -n dev_zotero_llm python -c ''import zotero_llm; print\\(\"\"Package imported successfully!\"\"\\)''\")",
+      "Bash(tree:*)",
+      "Bash(zsh -c \"source ~/.zshrc; conda run -n dev_zotero_llm python tests/test_pdf_processing.py\")",
+      "Bash(zsh -c \"source ~/.zshrc; conda run -n dev_zotero_llm zotero-llm --help\")",
+      "Bash(zsh -c \"source ~/.zshrc; conda run -n dev_zotero_llm python -c ''import pyzotero.zotero_errors as ze; errors = [x for x in dir\\(ze\\) if not x.startswith\\(\"\"_\"\"\\) and x[0].isupper\\(\\)]; print\\(\"\"\\\\n\"\".join\\(errors\\)\\)''\")",
+      "Bash(zsh -c \"source ~/.zshrc; conda run -n dev_zotero_llm zotero-llm check-llm --plain\")"
+    ]
+  }
+}
